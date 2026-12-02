@@ -13,7 +13,8 @@ test.describe('Membership join', () => {
     const email = `e2e-member-${stamp}@example.com`
 
     await page.goto('/membership/join?tier=meeting')
-    const pay = page.getByRole('button', { name: /Continue to payment: \$350\/yr/ })
+    // $350/yr normally; during the Holiday sale (ends 2026-12-04 8 pm CT) the first year is $199.
+    const pay = page.getByRole('button', { name: /Continue to payment: \$(350\/yr|199 today)/ })
     // Nothing can be bought until the terms are accepted.
     await expect(pay).toBeDisabled()
 
@@ -33,6 +34,9 @@ test.describe('Membership join', () => {
     const sessionId = new URL(page.url()).searchParams.get('session_id')!
     const session = await stripeTestClient().checkout.sessions.retrieve(sessionId)
     expect(session.mode).toBe('subscription')
+    // The subscription is always the $350 list price; a sale only discounts the first invoice (once).
+    expect(session.amount_subtotal).toBe(35000)
+    expect([35000, 19900]).toContain(session.amount_total)
     const delivered = await deliverEvent(request, baseURL!, 'checkout.session.completed', session)
     expect(delivered.status, delivered.body).toBe(200)
 

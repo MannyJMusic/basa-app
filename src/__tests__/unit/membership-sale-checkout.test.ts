@@ -30,6 +30,8 @@ describe('sale checkout', () => {
     expect(args.line_items).toEqual([{ price: 'price_list', quantity: 1 }])
     expect(args.discounts).toEqual([{ coupon: 'holiday-2026-meeting-15100' }])
     expect(args.mode).toBe('subscription')
+    // Stripe rejects discounts together with allow_promotion_codes (found against real Stripe test mode).
+    expect('allow_promotion_codes' in args).toBe(false)
     expect(prices.list).toHaveBeenCalledWith(expect.objectContaining({ lookup_keys: ['basa_meeting_yearly_35000'] }))
   })
 
@@ -44,6 +46,7 @@ describe('sale checkout', () => {
     await createMembershipCheckout(applicant('MARKET_MEMBER') as any, null)
     expect(coupons.retrieve).not.toHaveBeenCalled()
     expect(sessions.create.mock.calls[0][0].discounts).toBeUndefined()
+    expect(sessions.create.mock.calls[0][0].allow_promotion_codes).toBe(false)
   })
 
   it('gives no discount after the cutoff, even for a level that was on sale', async () => {

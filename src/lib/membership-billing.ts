@@ -161,7 +161,8 @@ export async function createMembershipCheckout(applicant: CheckoutApplicant, use
     subscription_data: { metadata: { type: MEMBERSHIP_METADATA_TYPE, tier: applicant.tier, email: metadata.email, ...(offer ? { saleId: offer.saleId } : {}) } },
     ...(userId ? { client_reference_id: userId } : {}),
     billing_address_collection: 'auto',
-    allow_promotion_codes: false,
+    // Stripe rejects allow_promotion_codes together with discounts, so only send it when there is no sale coupon.
+    ...(coupon ? {} : { allow_promotion_codes: false }),
     success_url: `${SITE_URL}/membership/welcome?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${SITE_URL}/membership/join?tier=${slug}&canceled=1`,
   })
