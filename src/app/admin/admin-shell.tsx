@@ -21,10 +21,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           <div className="h-16 flex items-center justify-center border-b px-4">
             <div className="flex items-center">
               <Image
-                src="/images/BASA-LOGO.png"
+                src="/images/logos/basa-logo-dark.png"
                 alt="BASA Logo"
-                width={80}
-                height={28}
+                width={600}
+                height={156}
                 className="h-6 w-auto"
               />
               <span className="ml-2 text-sm font-medium text-blue-900">
