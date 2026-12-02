@@ -4,7 +4,7 @@ import React, { useState } from "react";
 const faqs = [
   {
     q: "How does billing work?",
-    a: "Memberships are yearly. When you join online your card is charged today and again on the same date each year, at the price you joined at, until you cancel."
+    a: "Memberships are yearly. When you join online your card is charged today and again on the same date each year, at the price you joined at, until you cancel. The exception is a limited-time sale: its price is for the first year only and the membership then renews at the regular price."
   },
   {
     q: "How do I cancel?",
