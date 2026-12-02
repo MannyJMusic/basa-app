@@ -2217,6 +2217,8 @@ function renderNoticeEmail(options: {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="x-apple-disable-message-reformatting">
+  <meta name="color-scheme" content="light only">
+  <meta name="supported-color-schemes" content="light only">
   <title>${escapeHtml(options.title)}</title>
 </head>
 <body style="margin:0;padding:0;background-color:#f4f5f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
@@ -2228,12 +2230,13 @@ function renderNoticeEmail(options: {
       <td align="center">
         <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background-color:#ffffff;border-radius:8px;overflow:hidden;">
           <tr>
-            <td style="background:linear-gradient(135deg,#1B365D 0%,#15294d 100%);padding:28px 32px;text-align:center;">
-              <img src="${options.logoUrl}" alt="BASA" width="140" style="display:block;margin:0 auto;max-width:140px;height:auto;border:0;">
+            <!-- Plain white header, no gradient: the logo has dark text, so it must never sit on a background a mail client could drop. -->
+            <td bgcolor="#ffffff" style="background-color:#ffffff;padding:24px 32px 20px;text-align:center;">
+              <img src="${options.logoUrl}" alt="BASA - Business Association of San Antonio" width="130" style="display:block;margin:0 auto;width:130px;max-width:130px;height:auto;border:0;">
             </td>
           </tr>
           <tr>
-            <td style="height:4px;background-color:${options.accent};font-size:0;line-height:0;">&nbsp;</td>
+            <td bgcolor="${options.accent}" style="height:6px;background-color:${options.accent};font-size:0;line-height:0;">&nbsp;</td>
           </tr>
           <tr>
             <td style="padding:32px;">
@@ -2476,7 +2479,7 @@ export async function sendEventTicketEmail(t: Ticket, options: { pendingMemberRa
     heading: `You're registered for ${t.event.title}`,
     accent: '#17A2B8',
     siteUrl,
-    logoUrl: `${siteUrl}/images/BASA-LOGO.png`,
+    logoUrl: `${siteUrl}/images/logos/basa-logo-email.png`,
     ctaLabel: 'View and print your ticket',
     ctaUrl: link,
     bodyHtml: `
@@ -2542,7 +2545,7 @@ export async function sendMemberRateRequestAdminEmail(to: string[], r: MemberRat
     heading: 'Is this person a BASA member?',
     accent: '#F5B400',
     siteUrl,
-    logoUrl: `${siteUrl}/images/BASA-LOGO.png`,
+    logoUrl: `${siteUrl}/images/logos/basa-logo-email.png`,
     ctaLabel: 'Review and approve or deny',
     ctaUrl: url,
     bodyHtml: `
@@ -2585,7 +2588,7 @@ export async function sendMemberRateDecisionEmail(
     heading: approved ? 'Your member rate is confirmed' : 'About your member rate request',
     accent: approved ? '#10b981' : '#17A2B8',
     siteUrl,
-    logoUrl: `${siteUrl}/images/BASA-LOGO.png`,
+    logoUrl: `${siteUrl}/images/logos/basa-logo-email.png`,
     ctaLabel: 'View your ticket',
     ctaUrl: d.ticketLink ?? `${siteUrl}/events`,
     bodyHtml: `
@@ -2617,7 +2620,7 @@ export function generateMemberInvitationEmailHtml(firstName: string, email: stri
     heading: 'Your BASA member account is ready',
     accent: '#17A2B8',
     siteUrl,
-    logoUrl: `${siteUrl}/images/BASA-LOGO.png`,
+    logoUrl: `${siteUrl}/images/logos/basa-logo-email.png`,
     ctaLabel: 'Set my password',
     ctaUrl: setupUrl,
     bodyHtml: `
@@ -2652,7 +2655,7 @@ export async function sendEmailChangeConfirmationEmail(newEmail: string, firstNa
     heading: 'Confirm your new email address',
     accent: '#17A2B8',
     siteUrl,
-    logoUrl: `${siteUrl}/images/BASA-LOGO.png`,
+    logoUrl: `${siteUrl}/images/logos/basa-logo-email.png`,
     ctaLabel: 'Confirm this email address',
     ctaUrl: confirmUrl,
     bodyHtml: `
@@ -2672,7 +2675,7 @@ export async function sendEmailChangeNoticeEmail(currentEmail: string, firstName
     heading: 'An email change was requested',
     accent: '#F5B400',
     siteUrl,
-    logoUrl: `${siteUrl}/images/BASA-LOGO.png`,
+    logoUrl: `${siteUrl}/images/logos/basa-logo-email.png`,
     ctaLabel: 'Sign in to your account',
     ctaUrl: `${siteUrl}/auth/sign-in`,
     bodyHtml: `
@@ -2768,7 +2771,7 @@ export function generateOfficeDigestEmailHtml(d: OfficeDigest, options: { nameCa
     heading: `BASA daily digest, ${digestDay(d.until)}`,
     accent: '#17A2B8',
     siteUrl,
-    logoUrl: `${siteUrl}/images/BASA-LOGO.png`,
+    logoUrl: `${siteUrl}/images/logos/basa-logo-email.png`,
     ctaLabel: 'Open the admin portal',
     ctaUrl: `${siteUrl}/admin`,
     bodyHtml: `
@@ -2826,7 +2829,7 @@ export function generateSaleBriefingEmailHtml(b: SaleBriefing): string {
     heading: 'Membership status and the Holiday Sale',
     accent: '#17A2B8',
     siteUrl,
-    logoUrl: `${siteUrl}/images/BASA-LOGO.png`,
+    logoUrl: `${siteUrl}/images/logos/basa-logo-email.png`,
     ctaLabel: 'See the membership page',
     ctaUrl: `${siteUrl}/membership`,
     bodyHtml: `
