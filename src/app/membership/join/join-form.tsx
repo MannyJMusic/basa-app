@@ -19,6 +19,9 @@ interface Account {
 }
 
 interface Props {
+  /** Level slug -> sale offer, only while a sale is on. First year only; renews at list. */
+  offers: Record<string, { salePriceCents: number; listPriceCents: number }>
+  saleEnds: string
   initialTier: string | null
   canceled: boolean
   /** Set when the buyer is signed in: the membership goes on that account and its email. */
@@ -37,7 +40,7 @@ function Field({ label, name, required, children }: { label: string; name: strin
 }
 
 /** One-page join form. Payment happens on Stripe Checkout, reached from here. */
-export default function JoinForm({ initialTier, canceled, account }: Props) {
+export default function JoinForm({ offers, saleEnds, initialTier, canceled, account }: Props) {
   const [tier, setTier] = useState<string | null>(initialTier)
   const [form, setForm] = useState({
     firstName: account?.firstName ?? '',
@@ -58,6 +61,8 @@ export default function JoinForm({ initialTier, canceled, account }: Props) {
   const [error, setError] = useState<string | null>(null)
 
   const selected = TIERS_IN_ORDER.find((t) => t.slug === tier) ?? null
+  const selectedOffer = selected ? offers[selected.slug] ?? null : null
+  const todayCents = selected ? selectedOffer?.salePriceCents ?? selected.priceCents : 0
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.target.value }))
 
   const submit = async (e: React.FormEvent) => {
@@ -94,6 +99,9 @@ export default function JoinForm({ initialTier, canceled, account }: Props) {
             Choose your level, tell us about your business, and pay securely with Stripe.{' '}
             <Link href="/membership#compare" className="text-blue-700 underline">Compare the levels</Link>
           </p>
+          {Object.keys(offers).length > 0 && (
+            <p className="mt-2 text-sm font-medium text-red-800">Sale prices are for the first year only and end {saleEnds}. Renewal is at the regular price.</p>
+          )}
         </div>
 
         {canceled && (
@@ -121,7 +129,15 @@ export default function JoinForm({ initialTier, canceled, account }: Props) {
                     <span className="font-semibold text-gray-900">{t.name}</span>
                     {on && <Check className="h-4 w-4 text-blue-700" aria-hidden="true" />}
                   </span>
-                  <span className="mt-1 block text-xl font-bold text-gray-900">{formatTierPrice(t.priceCents)}<span className="text-sm font-normal text-gray-500">/yr</span></span>
+                  {offers[t.slug] ? (
+                    <span className="mt-1 block">
+                      <span className="text-sm text-gray-500 line-through">{formatTierPrice(t.priceCents)}</span>{' '}
+                      <span className="text-xl font-bold text-red-700">{formatTierPrice(offers[t.slug].salePriceCents)}</span>
+                      <span className="text-sm font-normal text-gray-500"> first year</span>
+                    </span>
+                  ) : (
+                    <span className="mt-1 block text-xl font-bold text-gray-900">{formatTierPrice(t.priceCents)}<span className="text-sm font-normal text-gray-500">/yr</span></span>
+                  )}
                   <span className="mt-1 block text-xs text-gray-600">{t.eventCoverage}</span>
                 </button>
               )
@@ -171,7 +187,11 @@ export default function JoinForm({ initialTier, canceled, account }: Props) {
             <input type="checkbox" className="mt-1" checked={acceptTerms} onChange={(e) => setAcceptTerms(e.target.checked)} />
             <span>
               I agree to these terms and the <Link href="/terms" className="text-blue-700 underline" target="_blank">terms of membership</Link>
-              {selected ? `, and authorise BASA to charge ${formatTierPrice(selected.priceCents)} today and each year until I cancel.` : '.'}
+              {selected
+                ? selectedOffer
+                  ? `, and authorise BASA to charge ${formatTierPrice(todayCents)} today (Holiday sale, first year only) and the regular ${formatTierPrice(selected.priceCents)} each year after, until I cancel.`
+                  : `, and authorise BASA to charge ${formatTierPrice(selected.priceCents)} today and each year until I cancel.`
+                : '.'}
             </span>
           </label>
         </fieldset>
@@ -190,7 +210,7 @@ export default function JoinForm({ initialTier, canceled, account }: Props) {
             className="inline-flex items-center gap-2 rounded-lg bg-amber-500 px-8 py-3 font-semibold text-white shadow hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-            {selected ? `Continue to payment: ${formatTierPrice(selected.priceCents)}/yr` : 'Choose a level to continue'}
+            {selected ? (selectedOffer ? `Continue to payment: ${formatTierPrice(todayCents)} today` : `Continue to payment: ${formatTierPrice(selected.priceCents)}/yr`) : 'Choose a level to continue'}
           </button>
         </div>
       </form>

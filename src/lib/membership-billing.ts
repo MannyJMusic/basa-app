@@ -22,6 +22,7 @@ import { prisma } from '@/lib/db'
 import { getStripe } from '@/lib/stripe'
 import { SITE_URL } from '@/lib/site-url'
 import { MEMBERSHIP_TIERS, tierFromSlug } from '@/lib/membership-tiers'
+import { saleOfferFor, type SaleOffer } from '@/lib/membership-sale'
 import { INVITATION_LINK_DAYS, sendMembershipWelcomeEmail } from '@/lib/basa-emails'
 
 const { logger } = Sentry
@@ -61,6 +62,35 @@ export async function ensureTierPrice(tier: MembershipTier): Promise<string> {
   })
   priceCache.set(key, price.id)
   return price.id
+}
+
+/**
+ * The once-only Stripe coupon that takes a sale offer's discount off the first
+ * invoice. The subscription itself stays on the regular price, so it renews at
+ * list. The id carries the amount, so changing a sale price makes a new coupon.
+ */
+export async function ensureSaleCoupon(offer: SaleOffer): Promise<string> {
+  const stripe = getStripe()
+  const amountOff = offer.listPriceCents - offer.salePriceCents
+  const id = `${offer.saleId}-${MEMBERSHIP_TIERS[offer.tier].slug}-${amountOff}`
+  try {
+    const existing = await stripe.coupons.retrieve(id)
+    if (existing.valid) return existing.id
+    throw new Error(`Sale coupon ${id} is no longer valid`)
+  } catch (error) {
+    if ((error as { code?: string }).code !== 'resource_missing') throw error
+  }
+  const coupon = await stripe.coupons.create({
+    id,
+    name: offer.label,
+    amount_off: amountOff,
+    currency: 'usd',
+    duration: 'once',
+    // Backstop only; the cutoff itself is enforced by saleOfferFor at checkout.
+    redeem_by: Math.floor(offer.endsAt.getTime() / 1000) + 24 * 60 * 60,
+    metadata: { saleId: offer.saleId, tier: offer.tier },
+  })
+  return coupon.id
 }
 
 export interface CheckoutApplicant {
@@ -117,16 +147,22 @@ export async function createMembershipCheckout(applicant: CheckoutApplicant, use
   const customer = await findOrCreateCustomer(applicant.email.toLowerCase(), name, applicant.phone)
   const metadata = applicantMetadata(applicant, userId)
   const slug = MEMBERSHIP_TIERS[applicant.tier].slug
+  // On sale: the first invoice is the sale price, and the regular price renews.
+  const offer = saleOfferFor(applicant.tier)
+  const coupon = offer ? await ensureSaleCoupon(offer) : null
+  if (offer) metadata.saleId = offer.saleId
 
   const session = await stripe.checkout.sessions.create({
     mode: 'subscription',
     customer,
     line_items: [{ price, quantity: 1 }],
+    ...(coupon ? { discounts: [{ coupon }], expires_at: Math.floor(Date.now() / 1000) + 30 * 60 } : {}),
     metadata,
-    subscription_data: { metadata: { type: MEMBERSHIP_METADATA_TYPE, tier: applicant.tier, email: metadata.email } },
+    subscription_data: { metadata: { type: MEMBERSHIP_METADATA_TYPE, tier: applicant.tier, email: metadata.email, ...(offer ? { saleId: offer.saleId } : {}) } },
     ...(userId ? { client_reference_id: userId } : {}),
     billing_address_collection: 'auto',
-    allow_promotion_codes: false,
+    // Stripe rejects allow_promotion_codes together with discounts, so only send it when there is no sale coupon.
+    ...(coupon ? {} : { allow_promotion_codes: false }),
     success_url: `${SITE_URL}/membership/welcome?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${SITE_URL}/membership/join?tier=${slug}&canceled=1`,
   })

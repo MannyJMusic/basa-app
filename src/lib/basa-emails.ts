@@ -1,6 +1,7 @@
 import formData from 'form-data'
 import type { MembershipTier } from '@prisma/client'
-import { tierLabel, tierFromSlug, MEMBERSHIP_TIER_VALUES } from '@/lib/membership-tiers'
+import { tierLabel, tierFromSlug, MEMBERSHIP_TIER_VALUES, TIERS_IN_ORDER } from '@/lib/membership-tiers'
+import { saleOfferFor, saleEndsText } from '@/lib/membership-sale'
 import { SITE_URL } from '@/lib/site-url'
 import { MEMBERSHIP_SALES_ENABLED, OFFICE_CONTACT } from '@/lib/feature-flags'
 import Mailgun from 'mailgun.js'
@@ -2216,6 +2217,8 @@ function renderNoticeEmail(options: {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="x-apple-disable-message-reformatting">
+  <meta name="color-scheme" content="light only">
+  <meta name="supported-color-schemes" content="light only">
   <title>${escapeHtml(options.title)}</title>
 </head>
 <body style="margin:0;padding:0;background-color:#f4f5f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
@@ -2227,12 +2230,13 @@ function renderNoticeEmail(options: {
       <td align="center">
         <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background-color:#ffffff;border-radius:8px;overflow:hidden;">
           <tr>
-            <td style="background:linear-gradient(135deg,#1B365D 0%,#15294d 100%);padding:28px 32px;text-align:center;">
-              <img src="${options.logoUrl}" alt="BASA" width="140" style="display:block;margin:0 auto;max-width:140px;height:auto;border:0;">
+            <!-- Plain white header, no gradient: the logo has dark text, so it must never sit on a background a mail client could drop. -->
+            <td bgcolor="#ffffff" style="background-color:#ffffff;padding:24px 32px 20px;text-align:center;">
+              <img src="${options.logoUrl}" alt="BASA - Business Association of San Antonio" width="130" style="display:block;margin:0 auto;width:130px;max-width:130px;height:auto;border:0;">
             </td>
           </tr>
           <tr>
-            <td style="height:4px;background-color:${options.accent};font-size:0;line-height:0;">&nbsp;</td>
+            <td bgcolor="${options.accent}" style="height:6px;background-color:${options.accent};font-size:0;line-height:0;">&nbsp;</td>
           </tr>
           <tr>
             <td style="padding:32px;">
@@ -2475,7 +2479,7 @@ export async function sendEventTicketEmail(t: Ticket, options: { pendingMemberRa
     heading: `You're registered for ${t.event.title}`,
     accent: '#17A2B8',
     siteUrl,
-    logoUrl: `${siteUrl}/images/BASA-LOGO.png`,
+    logoUrl: `${siteUrl}/images/logos/basa-logo-email.png`,
     ctaLabel: 'View and print your ticket',
     ctaUrl: link,
     bodyHtml: `
@@ -2541,7 +2545,7 @@ export async function sendMemberRateRequestAdminEmail(to: string[], r: MemberRat
     heading: 'Is this person a BASA member?',
     accent: '#F5B400',
     siteUrl,
-    logoUrl: `${siteUrl}/images/BASA-LOGO.png`,
+    logoUrl: `${siteUrl}/images/logos/basa-logo-email.png`,
     ctaLabel: 'Review and approve or deny',
     ctaUrl: url,
     bodyHtml: `
@@ -2584,7 +2588,7 @@ export async function sendMemberRateDecisionEmail(
     heading: approved ? 'Your member rate is confirmed' : 'About your member rate request',
     accent: approved ? '#10b981' : '#17A2B8',
     siteUrl,
-    logoUrl: `${siteUrl}/images/BASA-LOGO.png`,
+    logoUrl: `${siteUrl}/images/logos/basa-logo-email.png`,
     ctaLabel: 'View your ticket',
     ctaUrl: d.ticketLink ?? `${siteUrl}/events`,
     bodyHtml: `
@@ -2616,7 +2620,7 @@ export function generateMemberInvitationEmailHtml(firstName: string, email: stri
     heading: 'Your BASA member account is ready',
     accent: '#17A2B8',
     siteUrl,
-    logoUrl: `${siteUrl}/images/BASA-LOGO.png`,
+    logoUrl: `${siteUrl}/images/logos/basa-logo-email.png`,
     ctaLabel: 'Set my password',
     ctaUrl: setupUrl,
     bodyHtml: `
@@ -2651,7 +2655,7 @@ export async function sendEmailChangeConfirmationEmail(newEmail: string, firstNa
     heading: 'Confirm your new email address',
     accent: '#17A2B8',
     siteUrl,
-    logoUrl: `${siteUrl}/images/BASA-LOGO.png`,
+    logoUrl: `${siteUrl}/images/logos/basa-logo-email.png`,
     ctaLabel: 'Confirm this email address',
     ctaUrl: confirmUrl,
     bodyHtml: `
@@ -2671,7 +2675,7 @@ export async function sendEmailChangeNoticeEmail(currentEmail: string, firstName
     heading: 'An email change was requested',
     accent: '#F5B400',
     siteUrl,
-    logoUrl: `${siteUrl}/images/BASA-LOGO.png`,
+    logoUrl: `${siteUrl}/images/logos/basa-logo-email.png`,
     ctaLabel: 'Sign in to your account',
     ctaUrl: `${siteUrl}/auth/sign-in`,
     bodyHtml: `
@@ -2767,7 +2771,7 @@ export function generateOfficeDigestEmailHtml(d: OfficeDigest, options: { nameCa
     heading: `BASA daily digest, ${digestDay(d.until)}`,
     accent: '#17A2B8',
     siteUrl,
-    logoUrl: `${siteUrl}/images/BASA-LOGO.png`,
+    logoUrl: `${siteUrl}/images/logos/basa-logo-email.png`,
     ctaLabel: 'Open the admin portal',
     ctaUrl: `${siteUrl}/admin`,
     bodyHtml: `
@@ -2780,4 +2784,91 @@ export function generateOfficeDigestEmailHtml(d: OfficeDigest, options: { nameCa
 /** To one office address. One message per recipient so replies are not copied to the rest. */
 export async function sendOfficeDigestEmail(to: string, d: OfficeDigest): Promise<void> {
   await sendEmail(to, officeDigestSubject(d), generateOfficeDigestEmailHtml(d))
+}
+
+/** What the office briefing about the Holiday sale reports. Counts come from the database at send time. */
+export interface SaleBriefing {
+  activeByLevel: Array<{ label: string; count: number }>
+  activeTotal: number
+  activeNoLevel: number
+  expiredTotal: number
+  expiredNoLevel: number
+  pending: number
+  renewingIn60Days: number
+  activeNoRenewalDate: number
+  onlineSubscriptions: number
+  accountsLoggedIn: number
+  invitationsSent: number
+  asOf: Date
+}
+
+/**
+ * One-off briefing to the office before the Holiday Membership Sale: the levels and
+ * prices, where membership stands, and how the sale works. Prices come from
+ * membership-tiers.ts and membership-sale.ts, so the email cannot disagree with the site.
+ */
+export function generateSaleBriefingEmailHtml(b: SaleBriefing): string {
+  const siteUrl = getSiteUrl()
+  const money = (cents: number) => `$${(cents / 100).toLocaleString('en-US', { maximumFractionDigits: 0 })}`
+  const p = 'margin:0 0 10px;font-size:15px;line-height:1.6;color:#374151;'
+  const h2 = (text: string) => `<h2 style="margin:26px 0 8px;font-size:16px;line-height:1.3;color:#1B365D;border-bottom:1px solid #e5e7eb;padding-bottom:6px;">${text}</h2>`
+  const ul = (items: string[]) => `<ul style="margin:0 0 6px;padding-left:20px;font-size:15px;line-height:1.6;color:#374151;">${items.map(i => `<li style="margin-bottom:3px;">${i}</li>`).join('')}</ul>`
+
+  const tiers = TIERS_IN_ORDER
+  const levels = ul(tiers.map(t => `<strong>${escapeHtml(t.name)}</strong> ${money(t.priceCents)}`))
+  const sale = ul(tiers.filter(t => saleOfferFor(t.tier, new Date(0))).map(t => {
+    const o = saleOfferFor(t.tier, new Date(0))!
+    return `<strong>${escapeHtml(t.name)}</strong> ${money(o.salePriceCents)} <span style="color:#6b7280;">(regular ${money(o.listPriceCents)})</span>`
+  }))
+  const notOnSale = tiers.filter(t => !saleOfferFor(t.tier, new Date(0))).map(t => t.name).join(' and ')
+  const byLevel = b.activeByLevel.map(l => `${escapeHtml(l.label)} ${l.count}`).join(', ')
+
+  return renderNoticeEmail({
+    title: 'Membership status and the Holiday Sale',
+    preheader: `Where memberships stand, and how the Holiday sale (ends ${saleEndsText()}) will work.`,
+    heading: 'Membership status and the Holiday Sale',
+    accent: '#17A2B8',
+    siteUrl,
+    logoUrl: `${siteUrl}/images/logos/basa-logo-email.png`,
+    ctaLabel: 'See the membership page',
+    ctaUrl: `${siteUrl}/membership`,
+    bodyHtml: `
+              <p style="${p}">Hi Jen,</p>
+              <p style="${p}">Here is where memberships stand on the new site, and how the Holiday sale will work.</p>
+              ${h2('What you can buy online')}
+              <p style="${p}">Yearly memberships that renew until cancelled.</p>
+              ${levels}
+              <p style="${p}">Monthly billing for Mixer and Sponsorship, and the BASA Channel add-on, are still arranged through you.</p>
+              ${h2('Who is signed up')}
+              ${ul([
+                `<strong>Active members: ${b.activeTotal}.</strong> ${byLevel}${b.activeNoLevel ? `, and ${b.activeNoLevel} with no level recorded` : ''}.`,
+                `<strong>Expired: ${b.expiredTotal}.</strong> ${b.expiredNoLevel} of them have no level recorded, mostly older records from the old site.`,
+                `Pending: ${b.pending}.`,
+                `<strong>Renewals due in the next 60 days: ${b.renewingIn60Days}.</strong>`,
+                `<strong>${b.activeNoRenewalDate}</strong> active members have no renewal date on file, so the site cannot tell when they renew.`,
+                `${b.onlineSubscriptions === 1 ? 'Only 1 member has' : `${b.onlineSubscriptions} members have`} an online subscription so far. Everyone else is billed by your office.`,
+                `${b.accountsLoggedIn} member accounts have logged in, and ${b.invitationsSent === 0 ? 'no account invitations have been sent yet' : `${b.invitationsSent} account invitations have been sent`}.`,
+              ])}
+              <p style="margin:6px 0 0;font-size:12px;color:#9ca3af;">Counts as of ${new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', dateStyle: 'long' }).format(b.asOf)}.</p>
+              <div style="margin:18px 0 0;padding:14px 16px;background-color:#fffbeb;border-left:4px solid #f59e0b;border-radius:4px;">
+                <p style="margin:0 0 8px;font-size:15px;line-height:1.6;color:#92400e;"><strong>Please confirm this is still right.</strong></p>
+                <p style="margin:0 0 8px;font-size:15px;line-height:1.6;color:#374151;">The membership levels, prices and member list on the site are based on the sheets you sent us earlier, and some of it may have changed since then.</p>
+                <p style="margin:0;font-size:15px;line-height:1.6;color:#374151;"><strong>Please reply to this email</strong> to confirm it is correct, or tell us what needs to change and how you would like to handle it, for example members to add or remove, levels, prices, renewal dates, or the 15 members with no renewal date.</p>
+              </div>
+              ${h2('The Holiday Sale')}
+              ${sale}
+              ${ul([
+                `${escapeHtml(notOnSale)} are not part of the sale.`,
+                `Ends <strong>${escapeHtml(saleEndsText())}</strong>. The site stops offering the sale at that moment by itself.`,
+                'It is a one-time price: the sale price covers the first year, and renewal is at the regular rate.',
+                'On the site the sale will show as a red banner on the home, Membership and Join pages, with the regular price crossed out.',
+              ])}
+              <p style="${p}margin-top:16px;">I will let you know as soon as it is live.</p>
+              <p style="${p}">Manny</p>`,
+  })
+}
+
+/** replyTo matters here: the email asks Jen to reply, and the default reply-to is the office's own inbox. */
+export async function sendSaleBriefingEmail(to: string, b: SaleBriefing, options: { subjectPrefix?: string; replyTo?: string } = {}): Promise<void> {
+  await sendEmail(to, `${options.subjectPrefix ?? ''}Membership status and the Holiday Sale on the new site`, generateSaleBriefingEmailHtml(b), { replyTo: options.replyTo })
 }
