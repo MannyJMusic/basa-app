@@ -42,11 +42,18 @@ export default async function DashboardLayout({
         <div className="p-6">
           <div className="flex items-center">
             <Image
+              src="/images/logos/basa-logo-dark.png"
+              alt="BASA Logo"
+              width={600}
+              height={156}
+              className="h-8 w-auto dark:hidden"
+            />
+            <Image
               src="/images/BASA-LOGO.png"
               alt="BASA Logo"
-              width={100}
-              height={35}
-              className="h-8 w-auto"
+              width={600}
+              height={156}
+              className="hidden h-8 w-auto dark:block"
             />
             <span className="ml-2 text-sm font-medium text-gray-600 dark:text-gray-400">
               Dashboard

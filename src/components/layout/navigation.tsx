@@ -53,15 +53,11 @@ export default function Navigation() {
           <div className="shrink-0">
             <Link href="/" className="flex items-center group">
               <Image
-                src="/images/BASA-LOGO.png"
+                src={isScrolled ? "/images/logos/basa-logo-dark.png" : "/images/BASA-LOGO.png"}
                 alt="BASA Logo"
-                width={140}
-                height={50}
-                className={`h-8 w-auto lg:h-10 transition-all duration-300 group-hover:scale-105 ${
-                  isScrolled 
-                    ? 'filter brightness-0 contrast-200'
-                    : 'filter brightness-110'
-                }`}
+                width={600}
+                height={156}
+                className="h-8 w-auto lg:h-10 transition-all duration-300 group-hover:scale-105"
                 priority
               />
             </Link>
@@ -115,8 +111,8 @@ export default function Navigation() {
                     onClick={() => signOut({ callbackUrl: "/" })}
                     className={`${
                       isScrolled 
-                        ? 'border-gray-300 text-gray-700 hover:bg-gray-50' 
-                        : 'border-white/30 text-white hover:bg-white/10'
+                        ? 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50' 
+                        : 'border-white/30 bg-transparent text-white hover:bg-white/10 hover:text-white'
                     }`}
                   >
                     <LogOut className="w-4 h-4 mr-2" />
