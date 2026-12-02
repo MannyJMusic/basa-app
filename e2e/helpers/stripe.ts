@@ -1,4 +1,4 @@
-import type { APIRequestContext, Page } from '@playwright/test'
+import type { APIRequestContext, Frame, Page } from '@playwright/test'
 import Stripe from 'stripe'
 import { assertStripeTestMode } from './env'
 
@@ -103,19 +103,53 @@ export async function deliverEvent(
 }
 
 /**
- * Pay on Stripe's hosted Checkout page in test mode. Checkout sometimes shows the
- * card form directly and sometimes behind a "Card" accordion; both are handled.
+ * Pay on Stripe's hosted Checkout page in test mode. Stripe has served this page in
+ * two shapes: the card fields at the top level (ids #cardNumber, #cardExpiry, ...),
+ * and, since late 2026, the whole form inside an iframe with labelled textboxes.
+ * Checkout also sometimes puts the card form behind a "Card" accordion. All three
+ * are handled by finding whichever frame holds the card number field.
  */
 export async function payOnStripeCheckout(page: Page, number = CARDS.ok): Promise<void> {
   await page.waitForURL(/checkout\.stripe\.com/, { timeout: 60_000 })
-  const cardButton = page.locator('[data-testid="card-accordion-item-button"]')
-  if (await cardButton.count()) await cardButton.first().click()
-  await page.locator('#cardNumber').fill(number)
-  await page.locator('#cardExpiry').fill('12 / 34')
-  await page.locator('#cardCvc').fill('123')
-  const name = page.locator('#billingName')
+  const cardField = (f: Page | Frame) => f.locator('#cardNumber').or(f.getByRole('textbox', { name: 'Card number' }))
+  // The "Card" choice: a data-testid accordion button on older pages; on newer ones a button
+  // named "Card" inside the Stripe iframe (or a radio, on some layouts).
+  const cardChoice = (f: Page | Frame) =>
+    f.locator('[data-testid="card-accordion-item-button"]')
+      .or(f.getByRole('button', { name: /^Card$/ }))
+      .or(f.getByRole('radio', { name: /^Card/ }))
+      .first()
+
+  let root: Page | Frame | null = null
+  let choseCard = false
+  const deadline = Date.now() + 45_000
+  while (!root && Date.now() < deadline) {
+    // Checkout adds and removes frames while it loads; a detached one just means look again.
+    for (const f of [page, ...page.frames()]) {
+      if (await cardField(f).count().catch(() => 0)) { root = f; break }
+    }
+    if (!root && !choseCard) {
+      for (const f of [page, ...page.frames()]) {
+        if (await cardChoice(f).count().catch(() => 0)) {
+          await cardChoice(f).click().catch(() => {})
+          choseCard = true
+          break
+        }
+      }
+    }
+    if (!root) await page.waitForTimeout(500)
+  }
+  if (!root) throw new Error('Stripe Checkout: no card number field found in the page or any of its frames')
+
+  await cardField(root).fill(number)
+  await root.locator('#cardExpiry').or(root.getByRole('textbox', { name: /Expiration/ })).fill('12 / 34')
+  await root.locator('#cardCvc').or(root.getByRole('textbox', { name: /Security code/ })).fill('123')
+  const name = root.locator('#billingName').or(root.getByRole('textbox', { name: 'Name on card' }))
   if (await name.count()) await name.fill('E2E Member')
-  const zip = page.locator('#billingPostalCode')
+  const zip = root.locator('#billingPostalCode').or(root.getByRole('textbox', { name: /ZIP|Postal code/i }))
   if (await zip.count()) await zip.fill('78201')
-  await page.locator('button[type="submit"]').first().click()
+  // Checkout pre-ticks "Save my information" (a Link sign-up that opens a popup and waits). Untick it.
+  const saveInfo = root.getByRole('checkbox', { name: /Save my information/i })
+  if (await saveInfo.count() && await saveInfo.first().isChecked()) await saveInfo.first().uncheck()
+  await root.locator('button[type="submit"]').or(root.getByRole('button', { name: /Subscribe|Pay/i })).first().click()
 }

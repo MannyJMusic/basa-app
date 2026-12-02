@@ -4,6 +4,7 @@ import Image from "next/image"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import SaleBanner from "@/components/membership/SaleBanner"
 import { FeaturedEvents } from "@/components/marketing/featured-events"
 import { 
   Users, 
@@ -26,9 +27,13 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
 }
 
+// Dynamic so the holiday sale banner ends on its clock, not the build's.
+export const dynamic = "force-dynamic"
+
 export default function HomePage() {
   return (
     <div className="min-h-screen">
+      <SaleBanner />
       {/* Hero Section - San Antonio Focused */}
       <section className="relative min-h-screen flex items-center justify-center overflow-hidden">
         {/* Hero Background Image */}

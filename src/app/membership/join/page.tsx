@@ -6,6 +6,8 @@ import { auth } from '@/lib/auth'
 import { prisma } from '@/lib/db'
 import { tierFromSlug, MEMBERSHIP_TIERS, tierLabel } from '@/lib/membership-tiers'
 import { membershipPurchaseBlock } from '@/lib/membership-purchase'
+import { activeOffersBySlug, saleEndsText } from '@/lib/membership-sale'
+import SaleBanner from '@/components/membership/SaleBanner'
 import JoinForm from './join-form'
 
 export const dynamic = 'force-dynamic'
@@ -55,7 +57,11 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
 
   const initialTier = tierFromSlug(tier) ?? null
   return (
+    <>
+    <SaleBanner showJoinLink={false} />
     <JoinForm
+      offers={activeOffersBySlug()}
+      saleEnds={saleEndsText()}
       initialTier={initialTier ? MEMBERSHIP_TIERS[initialTier].slug : null}
       canceled={canceled === '1'}
       account={account ? {
@@ -71,5 +77,6 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
         zipCode: account.member?.zipCode ?? '',
       } : null}
     />
+    </>
   )
 }
