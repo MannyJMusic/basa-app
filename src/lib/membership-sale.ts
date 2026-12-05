@@ -3,8 +3,9 @@ import { MEMBERSHIP_TIERS } from "@/lib/membership-tiers"
 
 /**
  * The Holiday Membership Sale (owner, 2026-12-01; flyer "2026 Flyer - Membership
- * Sale"): a one-time first-year price on three levels, valid through Friday,
- * December 4, 2026 at 8:00 pm Central (CST, UTC-6, so 02:00 UTC on December 5).
+ * Sale"): a one-time first-year price on three levels, valid through Saturday,
+ * December 5, 2026 at 8:00 pm Central (CST, UTC-6, so 02:00 UTC on December 6).
+ * It was announced as ending Friday, December 4, and the owner extended it one day on the 4th.
  *
  * It is a one-time offer: checkout charges the sale price for the first year only,
  * and the subscription then renews at the regular price (membership-billing.ts
@@ -17,7 +18,7 @@ export const HOLIDAY_SALE = {
   /** Stable key, used in Stripe coupon ids and metadata. */
   id: "holiday-2026",
   label: "Holiday Membership Sale",
-  endsAt: new Date("2026-12-05T02:00:00Z"),
+  endsAt: new Date("2026-12-06T02:00:00Z"),
   /** Sale price in cents, by level. Levels not listed are not on sale. */
   salePriceCents: {
     MEETING_MEMBER: 19900,
@@ -58,7 +59,7 @@ export function activeOffersBySlug(now: Date = new Date()): Record<string, { sal
 
 const endFmt = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", hour: "numeric", timeZone: "America/Chicago", timeZoneName: "short" })
 
-/** "Friday, December 4 at 8 PM CST" */
+/** "Saturday, December 5 at 8 PM CST" */
 export function saleEndsText(): string {
   return endFmt.format(HOLIDAY_SALE.endsAt)
 }
