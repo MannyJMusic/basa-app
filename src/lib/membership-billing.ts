@@ -72,7 +72,8 @@ export async function ensureTierPrice(tier: MembershipTier): Promise<string> {
 export async function ensureSaleCoupon(offer: SaleOffer): Promise<string> {
   const stripe = getStripe()
   const amountOff = offer.listPriceCents - offer.salePriceCents
-  const id = `${offer.saleId}-${MEMBERSHIP_TIERS[offer.tier].slug}-${amountOff}`
+  // The end date is in the id too: a coupon's redeem_by cannot be edited, so extending a sale needs new coupons.
+  const id = `${offer.saleId}-${MEMBERSHIP_TIERS[offer.tier].slug}-${amountOff}-${offer.endsAt.toISOString().slice(0, 10)}`
   try {
     const existing = await stripe.coupons.retrieve(id)
     if (existing.valid) return existing.id

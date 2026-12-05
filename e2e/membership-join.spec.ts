@@ -13,7 +13,7 @@ test.describe('Membership join', () => {
     const email = `e2e-member-${stamp}@example.com`
 
     await page.goto('/membership/join?tier=meeting')
-    // $350/yr normally; during the Holiday sale (ends 2026-12-04 8 pm CT) the first year is $199.
+    // $350/yr normally; during the Holiday sale (ends 2026-12-05 8 pm CT) the first year is $199.
     const pay = page.getByRole('button', { name: /Continue to payment: \$(350\/yr|199 today)/ })
     // Nothing can be bought until the terms are accepted.
     await expect(pay).toBeDisabled()

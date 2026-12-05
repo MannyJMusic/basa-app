@@ -23,12 +23,12 @@ afterEach(() => jest.useRealTimers())
 describe('sale checkout', () => {
   it('uses the list price plus a once-only coupon for the difference', async () => {
     coupons.retrieve.mockRejectedValue({ code: 'resource_missing' })
-    coupons.create.mockResolvedValue({ id: 'holiday-2026-meeting-15100' })
+    coupons.create.mockResolvedValue({ id: 'holiday-2026-meeting-15100-2026-12-06' })
     await createMembershipCheckout(applicant('MEETING_MEMBER') as any, null)
-    expect(coupons.create).toHaveBeenCalledWith(expect.objectContaining({ id: 'holiday-2026-meeting-15100', amount_off: 15100, currency: 'usd', duration: 'once' }))
+    expect(coupons.create).toHaveBeenCalledWith(expect.objectContaining({ id: 'holiday-2026-meeting-15100-2026-12-06', amount_off: 15100, currency: 'usd', duration: 'once' }))
     const args = sessions.create.mock.calls[0][0]
     expect(args.line_items).toEqual([{ price: 'price_list', quantity: 1 }])
-    expect(args.discounts).toEqual([{ coupon: 'holiday-2026-meeting-15100' }])
+    expect(args.discounts).toEqual([{ coupon: 'holiday-2026-meeting-15100-2026-12-06' }])
     expect(args.mode).toBe('subscription')
     // Stripe rejects discounts together with allow_promotion_codes (found against real Stripe test mode).
     expect('allow_promotion_codes' in args).toBe(false)
@@ -36,10 +36,10 @@ describe('sale checkout', () => {
   })
 
   it('reuses an existing coupon', async () => {
-    coupons.retrieve.mockResolvedValue({ id: 'holiday-2026-mixer-99100', valid: true })
+    coupons.retrieve.mockResolvedValue({ id: 'holiday-2026-mixer-99100-2026-12-06', valid: true })
     await createMembershipCheckout(applicant('MIXER_MEMBER') as any, null)
     expect(coupons.create).not.toHaveBeenCalled()
-    expect(sessions.create.mock.calls[0][0].discounts).toEqual([{ coupon: 'holiday-2026-mixer-99100' }])
+    expect(sessions.create.mock.calls[0][0].discounts).toEqual([{ coupon: 'holiday-2026-mixer-99100-2026-12-06' }])
   })
 
   it('gives no discount to a level that is not on sale', async () => {
@@ -50,7 +50,7 @@ describe('sale checkout', () => {
   })
 
   it('gives no discount after the cutoff, even for a level that was on sale', async () => {
-    jest.setSystemTime(new Date('2026-12-05T02:00:01Z'))
+    jest.setSystemTime(new Date('2026-12-06T02:00:01Z'))
     await createMembershipCheckout(applicant('ACTION_MEMBER') as any, null)
     expect(coupons.retrieve).not.toHaveBeenCalled()
     expect(sessions.create.mock.calls[0][0].discounts).toBeUndefined()
