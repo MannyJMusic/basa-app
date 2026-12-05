@@ -24,6 +24,7 @@ import { SITE_URL } from '@/lib/site-url'
 import { MEMBERSHIP_TIERS, tierFromSlug } from '@/lib/membership-tiers'
 import { saleOfferFor, type SaleOffer } from '@/lib/membership-sale'
 import { INVITATION_LINK_DAYS, sendMembershipWelcomeEmail } from '@/lib/basa-emails'
+import { notifyOfficeOfPurchase } from '@/lib/purchase-notice'
 
 const { logger } = Sentry
 
@@ -285,7 +286,7 @@ export async function activateMembershipFromCheckout(session: Stripe.Checkout.Se
   // A purchase makes a GUEST a MEMBER and never changes any other role.
   await prisma.user.updateMany({ where: { id: user.id, role: 'GUEST' }, data: { role: 'MEMBER' } })
 
-  await recordMembershipPayment(user.id, session.amount_total ?? MEMBERSHIP_TIERS[tier].priceCents, session.currency ?? 'usd', {
+  const firstDelivery = await recordMembershipPayment(user.id, session.amount_total ?? MEMBERSHIP_TIERS[tier].priceCents, session.currency ?? 'usd', {
     stripeCustomerId: customerId ?? null,
     stripePaymentIntentId: typeof session.payment_intent === 'string' ? session.payment_intent : null,
     metadata: { kind: 'membership', tier, subscriptionId, checkoutSessionId: session.id },
@@ -316,6 +317,23 @@ export async function activateMembershipFromCheckout(session: Stripe.Checkout.Se
     Sentry.captureException(error, { extra: { sessionId: session.id, createdAccount } })
   }
 
+  // Tell the office, once: a replay finds the payment already recorded and says nothing.
+  if (firstDelivery) {
+    await notifyOfficeOfPurchase({
+      kind: 'membership',
+      name: `${md.firstName || user.firstName || ''} ${md.lastName || user.lastName || ''}`.trim() || email,
+      businessName: md.businessName || existing?.businessName || null,
+      email,
+      phone: md.phone || existing?.businessPhone || null,
+      tierLabel: MEMBERSHIP_TIERS[tier].label,
+      paidCents: session.amount_total ?? MEMBERSHIP_TIERS[tier].priceCents,
+      listPriceCents: MEMBERSHIP_TIERS[tier].priceCents,
+      saleLabel: md.saleId ? 'Holiday Membership Sale' : null,
+      renewalDate,
+      newAccount: createdAccount,
+    })
+  }
+
   logger.info('Membership activated from checkout', { sessionId: session.id, tier, createdAccount })
 }
 
@@ -325,12 +343,12 @@ async function recordMembershipPayment(
   amountCents: number,
   currency: string,
   opts: { stripeCustomerId: string | null; stripePaymentIntentId: string | null; metadata: Record<string, string>; dedupeKey: string },
-) {
+): Promise<boolean> {
   const already = await prisma.payment.findFirst({
     where: { userId, metadata: { path: ['dedupeKey'], equals: opts.dedupeKey } },
     select: { id: true },
   })
-  if (already) return
+  if (already) return false
   await prisma.payment.create({
     data: {
       userId,
@@ -343,6 +361,7 @@ async function recordMembershipPayment(
       metadata: { ...opts.metadata, dedupeKey: opts.dedupeKey },
     },
   })
+  return true
 }
 
 /** A paid invoice on a membership subscription: renewals move the renewal date. */
