@@ -2872,3 +2872,148 @@ export function generateSaleBriefingEmailHtml(b: SaleBriefing): string {
 export async function sendSaleBriefingEmail(to: string, b: SaleBriefing, options: { subjectPrefix?: string; replyTo?: string } = {}): Promise<void> {
   await sendEmail(to, `${options.subjectPrefix ?? ''}Membership status and the Holiday Sale on the new site`, generateSaleBriefingEmailHtml(b), { replyTo: options.replyTo })
 }
+
+/** What the office is told when someone buys. Built by purchase-notice.ts from the webhook's own data. */
+export type PurchaseNotice =
+  | {
+      kind: 'membership'
+      name: string
+      businessName: string | null
+      email: string
+      phone: string | null
+      tierLabel: string
+      paidCents: number
+      listPriceCents: number
+      saleLabel: string | null
+      renewalDate: Date
+      newAccount: boolean
+    }
+  | {
+      kind: 'event'
+      eventTitle: string
+      eventStart: Date
+      name: string
+      company: string | null
+      email: string
+      phone: string | null
+      tickets: Array<{ label: string; quantity: number; cents: number }>
+      totalCents: number
+      attendees: string[]
+    }
+
+const noticeDate = (d: Date) => d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago' })
+
+export function purchaseNoticeSubject(n: PurchaseNotice): string {
+  if (n.kind === 'membership') return `New membership: ${n.businessName || n.name}, ${n.tierLabel} (${dollars(n.paidCents)})`
+  const count = n.tickets.reduce((sum, t) => sum + t.quantity, 0)
+  return `New registration: ${n.eventTitle}, ${count} ticket${count === 1 ? '' : 's'} (${dollars(n.totalCents)})`
+}
+
+export function generatePurchaseNoticeEmailHtml(n: PurchaseNotice): string {
+  const siteUrl = getSiteUrl()
+  const row = (label: string, value: string) =>
+    `<tr><td style="padding:4px 0;color:#6b7280;width:130px;vertical-align:top;">${label}</td><td style="padding:4px 0;color:#111827;">${value}</td></tr>`
+  const contact = (name: string, company: string | null, email: string, phone: string | null) => `
+                ${row('Name', `<strong>${escapeHtml(name)}</strong>`)}
+                ${company ? row('Company', escapeHtml(company)) : ''}
+                ${row('Email', `<a href="mailto:${escapeHtml(email)}" style="color:#1B365D;">${escapeHtml(email)}</a>`)}
+                ${phone ? row('Phone', escapeHtml(phone)) : ''}`
+
+  if (n.kind === 'membership') {
+    const paid = n.saleLabel && n.paidCents < n.listPriceCents
+      ? `<strong>${dollars(n.paidCents)}</strong> (${escapeHtml(n.saleLabel)}; regular price ${dollars(n.listPriceCents)})`
+      : `<strong>${dollars(n.paidCents)}</strong>`
+    return renderNoticeEmail({
+      title: purchaseNoticeSubject(n),
+      preheader: `${n.tierLabel} membership, ${dollars(n.paidCents)}`,
+      heading: 'A new membership was just bought',
+      accent: '#17A2B8',
+      siteUrl,
+      logoUrl: `${siteUrl}/images/logos/basa-logo-email.png`,
+      ctaLabel: 'Open the member list',
+      ctaUrl: `${siteUrl}/admin/members`,
+      bodyHtml: `
+              <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#374151;">Someone bought a membership on the website. It is already active.</p>
+              <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;margin:0 0 14px;font-size:15px;">
+                ${contact(n.name, n.businessName, n.email, n.phone)}
+                ${row('Level', `<strong>${escapeHtml(n.tierLabel)}</strong>`)}
+                ${row('Paid today', paid)}
+                ${row('Renews', `${noticeDate(n.renewalDate)} at ${dollars(n.listPriceCents)}`)}
+              </table>
+              <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#374151;">${n.newAccount ? 'This is a new account: they were emailed a welcome and a link to set a password.' : 'They already had an account, so their existing sign-in was kept.'}</p>`,
+    })
+  }
+
+  const lines = n.tickets.map(t => `<tr><td style="padding:4px 0;color:#374151;">${t.quantity} × ${escapeHtml(t.label)}</td><td style="padding:4px 0;text-align:right;color:#374151;">${dollars(t.cents)}</td></tr>`).join('')
+  return renderNoticeEmail({
+    title: purchaseNoticeSubject(n),
+    preheader: `${n.name} · ${dollars(n.totalCents)}`,
+    heading: 'Someone just registered for an event',
+    accent: '#17A2B8',
+    siteUrl,
+    logoUrl: `${siteUrl}/images/logos/basa-logo-email.png`,
+    ctaLabel: 'Open the events list',
+    ctaUrl: `${siteUrl}/admin/events`,
+    bodyHtml: `
+              <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#374151;">A payment came in and the registration is confirmed.</p>
+              <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;margin:0 0 14px;font-size:15px;">
+                ${row('Event', `<strong>${escapeHtml(n.eventTitle)}</strong><br>${noticeDate(n.eventStart)}`)}
+                ${contact(n.name, n.company, n.email, n.phone)}
+                ${n.attendees.length ? row('Attendees', n.attendees.map(escapeHtml).join(', ')) : ''}
+              </table>
+              <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;margin:0 0 6px;font-size:15px;border-top:1px solid #e5e7eb;">
+                ${lines}
+                <tr><td style="padding:6px 0;color:#111827;font-weight:700;border-top:1px solid #e5e7eb;">Total</td><td style="padding:6px 0;text-align:right;color:#111827;font-weight:700;border-top:1px solid #e5e7eb;">${dollars(n.totalCents)}</td></tr>
+              </table>`,
+  })
+}
+
+/** One message per recipient: sendEmail takes a single address, and each person can reply on their own. */
+export async function sendPurchaseNoticeEmail(to: string[], n: PurchaseNotice): Promise<void> {
+  const subject = purchaseNoticeSubject(n)
+  const html = generatePurchaseNoticeEmailHtml(n)
+  for (const address of to) await sendEmail(address, subject, html)
+}
+
+/** What the one-off "purchase notices are on" email reports: the last week's purchases. */
+export interface PurchaseSummary {
+  since: Date
+  until: Date
+  memberships: Array<{ at: Date; who: string; tierLabel: string; paidCents: number; sale: boolean }>
+  registrations: Array<{ at: Date; eventTitle: string; name: string; company: string | null; tickets: number; totalCents: number }>
+}
+
+export function generatePurchaseSummaryEmailHtml(s: PurchaseSummary): string {
+  const siteUrl = getSiteUrl()
+  const when = (d: Date) => d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' })
+  const th = 'padding:6px 8px 6px 0;text-align:left;color:#6b7280;font-weight:600;font-size:12px;border-bottom:1px solid #e5e7eb;'
+  const td = 'padding:6px 8px 6px 0;color:#111827;font-size:14px;border-bottom:1px solid #f3f4f6;vertical-align:top;'
+  const memberTotal = s.memberships.reduce((sum, m) => sum + m.paidCents, 0)
+  const regTotal = s.registrations.reduce((sum, r) => sum + r.totalCents, 0)
+  const memberRows = s.memberships.map(m => `<tr><td style="${td}">${when(m.at)}</td><td style="${td}"><strong>${escapeHtml(m.who)}</strong></td><td style="${td}">${escapeHtml(m.tierLabel)}${m.sale ? ' (sale)' : ''}</td><td style="${td}text-align:right;">${dollars(m.paidCents)}</td></tr>`).join('')
+  const regRows = s.registrations.map(r => `<tr><td style="${td}">${when(r.at)}</td><td style="${td}"><strong>${escapeHtml(r.name)}</strong>${r.company ? `<br><span style="color:#6b7280;">${escapeHtml(r.company)}</span>` : ''}</td><td style="${td}">${escapeHtml(r.eventTitle)}<br><span style="color:#6b7280;">${r.tickets} ticket${r.tickets === 1 ? '' : 's'}</span></td><td style="${td}text-align:right;">${dollars(r.totalCents)}</td></tr>`).join('')
+  return renderNoticeEmail({
+    title: 'You will now get an email for every purchase',
+    preheader: `${s.memberships.length} membership${s.memberships.length === 1 ? '' : 's'} and ${s.registrations.length} event registration${s.registrations.length === 1 ? '' : 's'} in the last week`,
+    heading: 'Purchase emails are on',
+    accent: '#17A2B8',
+    siteUrl,
+    logoUrl: `${siteUrl}/images/logos/basa-logo-email.png`,
+    ctaLabel: 'Open the admin portal',
+    ctaUrl: `${siteUrl}/admin`,
+    bodyHtml: `
+              <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#374151;">Hi Jen,</p>
+              <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#374151;"><strong>From now on you will get an email every time someone buys on the website:</strong> one for each membership and one for each event registration, a minute or so after the payment goes through. It shows who bought, what, and how much.</p>
+              <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#374151;">Renewals that Stripe collects on its own do not send one, and neither does a member-rate request (you already get the &ldquo;Is this person a BASA member?&rdquo; email for those). The daily summary still comes as before.</p>
+              <p style="margin:0 0 8px;font-size:15px;line-height:1.6;color:#111827;"><strong>Here is the last week, ${noticeDate(s.since)} to ${noticeDate(s.until)}:</strong></p>
+              <p style="margin:14px 0 6px;font-size:15px;color:#111827;"><strong>Memberships bought online: ${s.memberships.length}</strong>${s.memberships.length ? ` (${dollars(memberTotal)})` : ''}</p>
+              ${s.memberships.length ? `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;margin:0 0 14px;border-collapse:collapse;"><tr><th style="${th}">When</th><th style="${th}">Member</th><th style="${th}">Level</th><th style="${th}text-align:right;">Paid</th></tr>${memberRows}</table>` : '<p style="margin:0 0 14px;font-size:14px;color:#6b7280;">None.</p>'}
+              <p style="margin:14px 0 6px;font-size:15px;color:#111827;"><strong>Event registrations: ${s.registrations.length}</strong>${s.registrations.length ? ` (${dollars(regTotal)})` : ''}</p>
+              ${s.registrations.length ? `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;margin:0 0 14px;border-collapse:collapse;"><tr><th style="${th}">When</th><th style="${th}">Name</th><th style="${th}">Event</th><th style="${th}text-align:right;">Paid</th></tr>${regRows}</table>` : '<p style="margin:0 0 14px;font-size:14px;color:#6b7280;">None.</p>'}
+              <p style="margin:0 0 14px;font-size:13px;line-height:1.6;color:#6b7280;">Only purchases made on the website are counted here. Members the office added by hand are not.</p>`,
+  })
+}
+
+export async function sendPurchaseSummaryEmail(to: string, s: PurchaseSummary, options: { replyTo?: string } = {}): Promise<void> {
+  await sendEmail(to, 'You will now get an email for every purchase on the BASA site', generatePurchaseSummaryEmailHtml(s), { replyTo: options.replyTo })
+}
