@@ -17,6 +17,7 @@ import { type Member } from "@/hooks/use-members"
 import { formatDate } from "@/lib/utils"
 import type { MembershipTier } from "@prisma/client"
 import { MEMBERSHIP_TIERS, TIERS_IN_ORDER } from "@/lib/membership-tiers"
+import { MemberAccountPanel } from "@/components/members/member-account-panel"
 import {
   MEMBER_ROLES,
   MEMBER_STATUSES,
@@ -25,7 +26,6 @@ import {
   formStateFromMember,
   type MemberFormState,
   type MemberChanges,
-  accountStatusOf,
 } from "@/components/members/member-edit"
 
 const INDUSTRY_TYPES = [
@@ -81,6 +81,8 @@ interface MemberDetailDialogProps {
   onUpdate: (id: string, data: MemberChanges) => Promise<void>
   /** Asks for confirmation and deactivates; the page owns the confirm dialog. */
   onDeactivate: (member: Member) => void
+  /** An invitation or reset link was emailed from the record. */
+  onAccountEmailSent?: () => void
   isLoading?: boolean
 }
 
@@ -91,6 +93,7 @@ export function MemberDetailDialog({
   onClose,
   onUpdate,
   onDeactivate,
+  onAccountEmailSent,
   isLoading = false
 }: MemberDetailDialogProps) {
   const [isEditing, setIsEditing] = useState(false)
@@ -197,6 +200,14 @@ export function MemberDetailDialog({
           </Alert>
         )}
 
+        <MemberAccountPanel
+          memberId={member.id}
+          email={member.user.email}
+          membershipStatus={member.membershipStatus}
+          editing={isEditing}
+          onSent={onAccountEmailSent}
+        />
+
         <Tabs defaultValue="profile" className="w-full">
           <TabsList className="grid w-full grid-cols-3">
             <TabsTrigger value="profile">Profile</TabsTrigger>
@@ -261,15 +272,8 @@ export function MemberDetailDialog({
                   </Select>
                   <p className="mt-1 text-xs text-muted-foreground">
                     Changed only if you pick a different role. Passwords are set by the member through
-                    their invitation or Forgot password; staff cannot set them here.
+                    the link you send from Sign-in account above; staff cannot set them here.
                   </p>
-                </div>
-                <div className="text-sm text-gray-600">
-                  Account: {member.user.isActive
-                    ? "can sign in"
-                    : accountStatusOf(member) === "INACTIVE"
-                      ? "not set up yet (send an invitation from Members → Invitations)"
-                      : "sign-in turned off"}
                 </div>
               </CardContent>
             </Card>
