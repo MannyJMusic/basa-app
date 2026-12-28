@@ -2955,7 +2955,7 @@ export function generatePurchaseNoticeEmailHtml(n: PurchaseNotice): string {
     ctaLabel: 'Open the events list',
     ctaUrl: `${siteUrl}/admin/events`,
     bodyHtml: `
-              <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#374151;">A payment came in and the registration is confirmed.</p>
+              <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#374151;">${n.totalCents ? 'A payment came in and the registration is confirmed.' : 'The registration is confirmed. It was free, so there is no payment.'}</p>
               <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;margin:0 0 14px;font-size:15px;">
                 ${row('Event', `<strong>${escapeHtml(n.eventTitle)}</strong><br>${noticeDate(n.eventStart)}`)}
                 ${contact(n.name, n.company, n.email, n.phone)}

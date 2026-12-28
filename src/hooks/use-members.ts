@@ -3,10 +3,13 @@
 import { useState, useCallback } from "react"
 import { toast } from "@/components/ui/use-toast"
 import type { MembershipTier, Status } from "@prisma/client"
+import type { AccountSummary } from "@/lib/account-state"
 
 export interface Member {
   id: string
   userId: string
+  /** Sign-in state; only in the staff list. */
+  account?: AccountSummary
   businessName?: string
   businessType?: string
   industry: string[]

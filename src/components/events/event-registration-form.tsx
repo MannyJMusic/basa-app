@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { loadStripe } from '@stripe/stripe-js'
 import { Elements } from '@stripe/react-stripe-js'
 import { Button } from '@/components/ui/button'
@@ -47,15 +48,17 @@ interface Attendee {
   email: string
 }
 
-const money = (n: number) => `$${n.toFixed(2).replace(/\.00$/, '')}`
+const money = (n: number) => n === 0 ? 'Free' : `$${n.toFixed(2).replace(/\.00$/, '')}`
 
 export function EventRegistrationForm({ eventId, eventTitle, tiers, eventPlacesLeft, viewerIsMember, signInHref, prefill }: Props) {
+  const router = useRouter()
   // A guest may pick a member tier only by asking to be verified, and only where the
   // tier has a non-member price to hold the card at. The server enforces the same.
   const [verifyMe, setVerifyMe] = useState(false)
   const memberTiers = tiers.filter(t => t.audience === 'MEMBER')
   const guestSeesMemberTiers = !viewerIsMember && memberTiers.length > 0
   const canRequest = memberTiers.some(t => t.heldPrice !== null && t.heldPrice > t.price)
+  const membersOnly = tiers.every(t => t.audience === 'MEMBER')
   const buyable = (t: RegistrationTier) =>
     viewerIsMember || t.audience !== 'MEMBER' || (verifyMe && t.heldPrice !== null)
 
@@ -94,6 +97,7 @@ export function EventRegistrationForm({ eventId, eventTitle, tiers, eventPlacesL
     () => tiers.reduce((sum, t) => sum + (quantities[t.id] ?? 0) * t.price, 0),
     [tiers, quantities]
   )
+  const free = totalTickets > 0 && indicativeTotal === 0
   const requestingMemberRate = !viewerIsMember && verifyMe &&
     tiers.some(t => t.audience === 'MEMBER' && (quantities[t.id] ?? 0) > 0)
 
@@ -182,6 +186,12 @@ export function EventRegistrationForm({ eventId, eventTitle, tiers, eventPlacesL
         throw new Error(data.error || 'Could not start checkout')
       }
 
+      // A free order is already confirmed: there is no payment step, only the ticket.
+      if (data.ticketPath) {
+        router.push(data.ticketPath)
+        return
+      }
+
       setClientSecret(data.clientSecret)
       setServerTotalCents(data.totalCents)
       setServerMemberCents(data.memberRateRequest?.memberTotalCents ?? null)
@@ -226,8 +236,12 @@ export function EventRegistrationForm({ eventId, eventTitle, tiers, eventPlacesL
           <CardTitle>Choose tickets</CardTitle>
           <CardDescription>
             {viewerIsMember
-              ? "You're signed in as a BASA member, so you get the member rate."
-              : guestSeesMemberTiers
+              ? membersOnly
+                ? "You're signed in as a BASA member. This event is for members only."
+                : "You're signed in as a BASA member, so you get the member rate."
+              : membersOnly
+                ? 'This event is for BASA members only.'
+                : guestSeesMemberTiers
                 ? 'Member rates are for BASA members who are signed in.'
                 : 'Choose how many tickets you need.'}
           </CardDescription>
@@ -237,8 +251,14 @@ export function EventRegistrationForm({ eventId, eventTitle, tiers, eventPlacesL
             <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 space-y-3 text-sm text-gray-800">
               <p>
                 <BadgeCheck className="inline w-4 h-4 mr-1 text-amber-700 align-text-bottom" />
-                To pay the member rate, <Link href={signInHref} className="font-medium text-blue-800 underline">sign in as a member</Link>.
+                {membersOnly ? 'To register, ' : 'To pay the member rate, '}<Link href={signInHref} className="font-medium text-blue-800 underline">sign in as a member</Link>.
               </p>
+              {membersOnly && (
+                <p>
+                  Never set a password? <Link href="/auth/forgot-password" className="font-medium text-blue-800 underline">Get a link to set one up</Link>,
+                  then come back here.
+                </p>
+              )}
               {canRequest && (
                 <label className="flex items-start gap-3 cursor-pointer">
                   <Checkbox
@@ -290,7 +310,7 @@ export function EventRegistrationForm({ eventId, eventTitle, tiers, eventPlacesL
                     <p className="text-xs text-amber-800 mt-1">
                       {tier.heldPrice !== null && tier.heldPrice > tier.price
                         ? 'Sign in as a member, or tick "verify me" above, to buy at this rate.'
-                        : 'Sign in as a member to buy at this rate.'}
+                        : membersOnly ? 'Sign in as a member to register.' : 'Sign in as a member to buy at this rate.'}
                     </p>
                   )}
                   {buyable(tier) && !viewerIsMember && tier.audience === 'MEMBER' && tier.heldPrice !== null && tier.heldPrice > tier.price && (
@@ -407,7 +427,9 @@ export function EventRegistrationForm({ eventId, eventTitle, tiers, eventPlacesL
         onClick={startCheckout}
         disabled={submitting || totalTickets < 1}
       >
-        {submitting ? 'Preparing checkout…' : 'Continue to payment'}
+        {free || (membersOnly && !viewerIsMember)
+          ? submitting ? 'Registering…' : 'Complete registration'
+          : submitting ? 'Preparing checkout…' : 'Continue to payment'}
       </Button>
     </div>
   )

@@ -3,9 +3,9 @@ import { MEMBERSHIP_TIERS } from "@/lib/membership-tiers"
 
 /**
  * The Holiday Membership Sale (owner, 2026-12-01; flyer "2026 Flyer - Membership
- * Sale"): a one-time first-year price on three levels, valid through Saturday,
- * December 5, 2026 at 8:00 pm Central (CST, UTC-6, so 02:00 UTC on December 6).
- * It was announced as ending Friday, December 4, and the owner extended it one day on the 4th.
+ * Sale"): a one-time first-year price on three levels. It first ran through Saturday,
+ * December 5, 2026 at 8:00 pm Central, and the owner brought it back on December 28
+ * through the end of Monday, January 4, 2027 (midnight CST, UTC-6, so 06:00 UTC on January 5).
  *
  * It is a one-time offer: checkout charges the sale price for the first year only,
  * and the subscription then renews at the regular price (membership-billing.ts
@@ -18,7 +18,7 @@ export const HOLIDAY_SALE = {
   /** Stable key, used in Stripe coupon ids and metadata. */
   id: "holiday-2026",
   label: "Holiday Membership Sale",
-  endsAt: new Date("2026-12-06T02:00:00Z"),
+  endsAt: new Date("2027-01-05T06:00:00Z"),
   /** Sale price in cents, by level. Levels not listed are not on sale. */
   salePriceCents: {
     MEETING_MEMBER: 19900,
@@ -57,11 +57,11 @@ export function activeOffersBySlug(now: Date = new Date()): Record<string, { sal
   return out
 }
 
-const endFmt = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", hour: "numeric", timeZone: "America/Chicago", timeZoneName: "short" })
+const endFmt = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Chicago", timeZoneName: "short" })
 
-/** "Saturday, December 5 at 8 PM CST" */
+/** The last minute of the sale, "Monday, January 4 at 11:59 PM CST": a midnight cutoff would otherwise read as the next day. */
 export function saleEndsText(): string {
-  return endFmt.format(HOLIDAY_SALE.endsAt)
+  return endFmt.format(new Date(HOLIDAY_SALE.endsAt.getTime() - 60_000))
 }
 
 /** Whether any level is on sale right now. */

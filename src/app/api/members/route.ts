@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db"
 import { z } from "zod"
 import { requireSession, isResponse } from "@/lib/api-auth"
 import { MEMBERSHIP_TIER_VALUES } from '@/lib/membership-tiers'
+import { accountSummaries } from '@/lib/member-account'
 import { adminMemberSelect, directoryMemberSelect, applyMemberPrivacy, directoryWhere } from '@/lib/member-privacy'
 
 const searchParamsSchema = z.object({
@@ -100,11 +101,14 @@ export async function GET(request: NextRequest) {
       prisma.member.count({ where }),
     ])
 
+    // Staff see each account's state (set up, invited, never invited) in the list.
+    const accounts = isAdmin ? await accountSummaries(members.map((m) => m.userId)) : null
+
     const totalPages = Math.ceil(total / params.limit)
 
     return NextResponse.json({
-      members: isAdmin
-        ? members
+      members: accounts
+        ? members.map((m) => ({ ...m, account: accounts.get(m.userId) }))
         : members.map((m) => applyMemberPrivacy(m, session.user.id)),
       pagination: {
         page: params.page,
