@@ -7,6 +7,7 @@ import { prisma } from '@/lib/db'
 import { auth } from '@/lib/auth'
 import { priceSelection, TicketAvailabilityError } from '@/lib/ticket-tiers'
 import { STALE_HOLD_MINUTES } from '@/lib/stale-holds'
+import { announceConfirmedRegistration } from '@/lib/event-confirmation'
 import { hitRateLimit, clientIp } from '@/lib/rate-limit'
 import { createHash } from 'crypto'
 
@@ -140,6 +141,56 @@ export async function POST(request: NextRequest) {
       span.setAttribute('order.total_cents', order.totalCents)
       span.setAttribute('buyer.is_member', isMember)
       span.setAttribute('buyer.member_rate_request', Boolean(verification))
+
+      // Nothing to charge (a free ticket): Stripe refuses a $0 payment, so there is no
+      // checkout. The registration is confirmed here and the ticket sent straight away.
+      if (order.totalCents === 0) {
+        const already = await prisma.eventRegistration.count({
+          where: {
+            eventId: body.eventId,
+            email: { equals: body.buyer.email, mode: 'insensitive' },
+            status: 'CONFIRMED',
+            totalAmount: 0,
+          },
+        })
+        if (already > 0) {
+          return NextResponse.json(
+            { error: 'You are already registered for this event. Your ticket was sent to that email address.' },
+            { status: 409 }
+          )
+        }
+        const ticketToken = newTicketToken()
+        const free = await prisma.$transaction(async tx => {
+          const created = await tx.eventRegistration.create({
+            data: {
+              eventId: body.eventId,
+              memberId: member?.id ?? null,
+              name: body.buyer.name,
+              email: body.buyer.email,
+              company: body.buyer.company ?? null,
+              phone: body.buyer.phone ?? null,
+              ticketCount: order.totalTickets,
+              totalAmount: order.total,
+              status: 'CONFIRMED',
+              ticketToken,
+              attendees: attendees.length ? attendees : undefined,
+              items: { create: order.lines.map(l => ({ ticketTierId: l.ticketTierId, quantity: l.quantity, unitPrice: l.unitPrice })) },
+            },
+          })
+          await tx.auditLog.create({
+            data: {
+              userId: session?.user?.id ?? null,
+              action: 'EVENT_FREE_REGISTRATION',
+              entityType: 'EVENT_REGISTRATION',
+              entityId: created.id,
+              newValues: { eventId: body.eventId, tickets: order.totalTickets },
+            },
+          })
+          return created
+        })
+        await announceConfirmedRegistration(free.id)
+        return NextResponse.json({ ...checkoutResponse(free.id, null, order), ticketPath: `/tickets/${ticketToken}` })
+      }
 
       // Created unconfirmed. The card is confirmed in the browser by Stripe
       // Elements, so card details never reach this server. The old code passed

@@ -1,7 +1,5 @@
 import * as Sentry from '@sentry/nextjs'
-import { loadTicket, ticketAttendees } from '@/lib/tickets'
-import { notifyOfficeOfPurchase } from '@/lib/purchase-notice'
-import { sendEventTicketEmail } from '@/lib/basa-emails'
+import { announceConfirmedRegistration } from '@/lib/event-confirmation'
 import { prisma } from '@/lib/db'
 import {
   activateMembershipFromCheckout,
@@ -31,8 +29,9 @@ async function handlePaymentIntentSucceeded(paymentIntent: any) {
 /**
  * Promote an event registration from PENDING to CONFIRMED once Stripe says the money
  * actually arrived - or, for a member-rate request, that the card is authorized for
- * it. This is the only place a registration becomes CONFIRMED - the payment route
- * deliberately writes PENDING, because it runs before the card is charged.
+ * it. This is the only place a paid registration becomes CONFIRMED - the payment route
+ * deliberately writes PENDING, because it runs before the card is charged. (An order
+ * that costs nothing never reaches Stripe; the payment route confirms it itself.)
  */
 export async function confirmEventRegistration(paymentIntent: any) {
   // Looked up by PaymentIntent, which is unique on EventRegistration. Stripe
@@ -96,40 +95,9 @@ export async function confirmEventRegistration(paymentIntent: any) {
     return
   }
 
-  // The buyer's confirmation, with the ticket link and QR code (#159). A failed
-  // send must never fail the webhook: the registration is confirmed regardless,
-  // and the ticket page exists whether or not the email lands.
-  let ticket: Awaited<ReturnType<typeof loadTicket>> = null
-  try {
-    ticket = await loadTicket((await prisma.eventRegistration.findUnique({ where: { id: registration.id }, select: { ticketToken: true } }))?.ticketToken ?? '')
-    if (ticket?.ticketToken) {
-      await sendEventTicketEmail(ticket)
-    } else {
-      logger.warn('Confirmed registration has no ticket token; no confirmation email sent', { registrationId: registration.id })
-    }
-  } catch (error) {
-    Sentry.captureException(error)
-    logger.error('Failed to send the event ticket email', { registrationId: registration.id })
-  }
-
-  // The office hears about every registration as it happens (owner request,
-  // 2026-12-04). Member-rate requests returned above: the admins already get
-  // their own email for those. Only the call that moves PENDING to CONFIRMED
-  // reaches here, so a redelivery does not send a second notice.
-  if (ticket) {
-    await notifyOfficeOfPurchase({
-      kind: 'event',
-      eventTitle: ticket.event.title,
-      eventStart: ticket.event.startDate,
-      name: ticket.name,
-      company: ticket.company,
-      email: ticket.email,
-      phone: ticket.phone,
-      tickets: ticket.items.map(i => ({ label: i.ticketTier.name, quantity: i.quantity, cents: Math.round(Number(i.unitPrice) * i.quantity * 100) })),
-      totalCents: Math.round(Number(ticket.totalAmount) * 100),
-      attendees: ticketAttendees(ticket).map(a => a.name),
-    })
-  }
+  // Member-rate requests returned above: they send their own emails. Only the call
+  // that moves PENDING to CONFIRMED reaches here, so a redelivery sends nothing twice.
+  await announceConfirmedRegistration(registration.id)
 }
 
 /**

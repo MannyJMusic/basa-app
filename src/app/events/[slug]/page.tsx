@@ -52,7 +52,7 @@ const timeFmt = new Intl.DateTimeFormat('en-US', {
   hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago',
 })
 const money = (v: unknown) =>
-  v === null || v === undefined ? null : `$${Number(v).toFixed(2).replace(/\.00$/, '')}`
+  v === null || v === undefined ? null : Number(v) === 0 ? 'Free' : `$${Number(v).toFixed(2).replace(/\.00$/, '')}`
 
 export default async function EventDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
