@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -9,7 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Users, Search, Edit, Trash2, Eye, Download, Filter, X, Upload, FileText, CheckCircle, AlertCircle, UserPlus } from "lucide-react"
 import { useMembers, type Member, type MemberFilters, type BulkUploadResult } from "@/hooks/use-members"
-import { accountStatusOf, apiErrorMessage, type MemberChanges } from "@/components/members/member-edit"
+import { AccountBadge } from "@/components/members/member-account-panel"
+import { apiErrorMessage, type MemberChanges } from "@/components/members/member-edit"
 import { MemberDetailDialog, memberStatusBadge, memberTierBadge } from "@/components/members/member-detail-dialog"
 import { EnhancedMemberForm } from "@/components/admin/enhanced-member-form"
 import { formatDate } from "@/lib/utils"
@@ -24,6 +26,11 @@ type PageFilters = MemberFilters & { account?: "active" | "unclaimed" }
 
 export default function MembersPage() {
   const { fetchMembers, fetchMember, deleteMember, exportMembers, bulkUploadMembers, loading } = useMembers()
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  // Links from the invitations page: ?member=<id> opens that record,
+  // ?account= and ?status= start the list filtered.
+  const linkedMember = searchParams.get("member")
   const [members, setMembers] = useState<Member[]>([])
   const [pagination, setPagination] = useState({
     page: 1,
@@ -38,6 +45,8 @@ export default function MembersPage() {
     limit: 20,
     sortBy: "joinedAt",
     sortOrder: "desc",
+    ...(searchParams.get("account") === "active" ? { account: "active" as const } : {}),
+    ...(searchParams.get("status") === "ACTIVE" ? { status: "ACTIVE" as const } : {}),
   })
   const [searchTerm, setSearchTerm] = useState("")
   const [isEnhancedCreateDialogOpen, setIsEnhancedCreateDialogOpen] = useState(false)
@@ -57,6 +66,13 @@ export default function MembersPage() {
   useEffect(() => {
     loadMembers()
   }, [filters])
+
+  useEffect(() => {
+    if (!linkedMember) return
+    fetchMember(linkedMember)
+      .then(m => { if (m) handleViewMember(m) })
+      .catch(() => { /* useMembers already showed the error. */ })
+  }, [linkedMember])
 
   const loadMembers = async () => {
     try {
@@ -225,7 +241,7 @@ export default function MembersPage() {
                     <li>• Download the template below to see the required format</li>
                     <li>• Maximum 1000 members per upload</li>
                     <li>• File size must be less than 5MB</li>
-                    <li>• No passwords are set: new members get an account to claim from the Invitations page</li>
+                    <li>• No passwords are set: send new members an invitation from their record, or in bulk from Account invitations</li>
                     <li>• Industry should be comma-separated values</li>
                     <li>• Existing members keep their password and role; only filled-in business fields are updated</li>
                   </ul>
@@ -368,45 +384,50 @@ export default function MembersPage() {
                 <table className="w-full">
                   <thead>
                     <tr className="border-b">
-                      <th className="text-left py-3 px-4 font-medium">Name</th>
-                      <th className="text-left py-3 px-4 font-medium">Email</th>
-                      <th className="text-left py-3 px-4 font-medium">Business</th>
-                      <th className="text-left py-3 px-4 font-medium">Tier</th>
-                      <th className="text-left py-3 px-4 font-medium">Status</th>
-                      <th className="text-left py-3 px-4 font-medium">Joined</th>
-                      <th className="text-left py-3 px-4 font-medium">Actions</th>
+                      <th className="text-left py-3 px-2 font-medium">Name</th>
+                      <th className="text-left py-3 px-2 font-medium">Email</th>
+                      <th className="text-left py-3 px-2 font-medium">Business</th>
+                      <th className="text-left py-3 px-2 font-medium">Tier</th>
+                      <th className="text-left py-3 px-2 font-medium">Status</th>
+                      <th className="text-left py-3 px-2 font-medium">Account</th>
+                      <th className="text-left py-3 px-2 font-medium">Joined</th>
+                      <th className="text-left py-3 px-2 font-medium">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {members.map((member) => (
                       <tr key={member.id} className="border-b hover:bg-gray-50">
-                        <td className="py-3 px-4">
+                        <td className="py-3 px-2">
                           <div>
                             <div className="font-medium">
-                              {member.user.firstName} {member.user.lastName}
+                              <button
+                                type="button"
+                                className="text-left text-blue-800 hover:underline"
+                                onClick={() => handleViewMember(member)}
+                              >
+                                {[member.user.firstName, member.user.lastName].filter(Boolean).join(" ") || member.user.email}
+                              </button>
                             </div>
                             <div className="text-sm text-gray-500">{member.user.role}</div>
                           </div>
                         </td>
-                        <td className="py-3 px-4">{member.user.email}</td>
-                        <td className="py-3 px-4">
+                        <td className="min-w-48 py-3 px-2 [overflow-wrap:anywhere]">{member.user.email}</td>
+                        <td className="py-3 px-2">
                           {member.businessName || "—"}
                         </td>
-                        <td className="py-3 px-4">
+                        <td className="py-3 px-2">
                           {memberTierBadge(member.membershipTier)}
                         </td>
-                        <td className="py-3 px-4">
+                        <td className="py-3 px-2">
                           {memberStatusBadge(member.membershipStatus)}
-                          {!member.user.isActive && (
-                            <div className="mt-1 text-xs text-gray-500">
-                              {accountStatusOf(member) === "INACTIVE" ? "Account not set up" : "Sign-in turned off"}
-                            </div>
-                          )}
                         </td>
-                        <td className="py-3 px-4 text-sm text-gray-500">
+                        <td className="py-3 px-2">
+                          {member.account ? <AccountBadge account={member.account} /> : "—"}
+                        </td>
+                        <td className="py-3 px-2 text-sm text-gray-500">
                           {formatDate(member.joinedAt)}
                         </td>
-                        <td className="py-3 px-4">
+                        <td className="py-3 px-2">
                           <div className="flex gap-2">
                             <Button 
                               size="sm" 
@@ -493,10 +514,12 @@ export default function MembersPage() {
         onClose={() => {
           setIsDetailDialogOpen(false)
           setSelectedMember(null)
+          if (linkedMember) router.replace("/admin/members", { scroll: false })
         }}
         startEditing={startEditing}
         onUpdate={handleUpdateMember}
         onDeactivate={setDeactivateTarget}
+        onAccountEmailSent={loadMembers}
         isLoading={loading}
       />
 

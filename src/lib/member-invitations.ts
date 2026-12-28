@@ -21,6 +21,7 @@ const MAX_PER_REQUEST = 100
 
 export interface InvitableMember {
   userId: string
+  memberId: string
   name: string
   email: string
   businessName: string | null
@@ -29,6 +30,8 @@ export interface InvitableMember {
   renewalDate: Date | null
   lastInvitedAt: Date | null
   invitations: number
+  /** When the outstanding setup link stops working; null if there is none. */
+  linkExpiresAt: Date | null
 }
 
 /** Active members whose account has never had a password, with their invitation history. */
@@ -36,10 +39,11 @@ export async function listInvitableMembers(): Promise<{ pending: InvitableMember
   const members = await prisma.member.findMany({
     where: { membershipStatus: 'ACTIVE' },
     select: {
+      id: true,
       businessName: true,
       membershipTier: true,
       renewalDate: true,
-      user: { select: { id: true, email: true, firstName: true, lastName: true, name: true, hashedPassword: true, accountStatus: true } },
+      user: { select: { id: true, email: true, firstName: true, lastName: true, name: true, hashedPassword: true, accountStatus: true, isActive: true, resetToken: true, resetTokenExpiry: true } },
     },
   })
   const unclaimed = members.filter(m => m.user.hashedPassword === null && m.user.accountStatus === 'INACTIVE' && m.user.email)
@@ -56,6 +60,7 @@ export async function listInvitableMembers(): Promise<{ pending: InvitableMember
   const pending = unclaimed
     .map(m => ({
       userId: m.user.id,
+      memberId: m.id,
       name: [m.user.firstName, m.user.lastName].filter(Boolean).join(' ') || m.user.name || m.user.email!,
       email: m.user.email!,
       businessName: m.businessName,
@@ -63,9 +68,10 @@ export async function listInvitableMembers(): Promise<{ pending: InvitableMember
       renewalDate: m.renewalDate,
       lastInvitedAt: byUser.get(m.user.id)?._max.timestamp ?? null,
       invitations: byUser.get(m.user.id)?._count._all ?? 0,
+      linkExpiresAt: m.user.resetToken ? m.user.resetTokenExpiry : null,
     }))
     .sort((a, b) => a.name.localeCompare(b.name))
-  return { pending, setUp: members.length - unclaimed.length }
+  return { pending, setUp: members.filter(m => m.user.isActive).length }
 }
 
 export type InvitationResult =

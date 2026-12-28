@@ -107,6 +107,10 @@ There is **no self-registration** (owner decision 2026-09-22, #166). Accounts ar
 - Newsletter subscribe (`POST /api/newsletter`, public) may create an inactive `GUEST` user to hang the flag on, never a login-capable one, and never edits an existing user's name. Bulk sending is `POST /api/admin/newsletter` (admin only).
 - The audit-log principal `system@businessassociationsa.invalid` (`src/lib/system-user.ts`; a reserved TLD, so the mailbox can never exist) is inactive, non-admin, and denied in auth; `getSystemUser()` self-heals the row if it is ever found active.
 
+### Managing a member's sign-in
+
+The member record (`/admin/members`, click a name; `?member=<id>` opens one) has a **Sign-in account** panel: state, history of account emails, and one Send button. `src/lib/member-account.ts` decides what it sends from the account's own state: an invitation (7 days) when no password was ever set and the membership is `ACTIVE`, a password reset (24 hours) when the account is set up, nothing when sign-in is turned off. Both are recorded in `AuditLog` (`ACCOUNT_INVITATION_SENT`, `PASSWORD_RESET_SENT`), only after the mail provider accepted the email. `/admin/members/invitations` is for sending in bulk; it separates members not invited yet from those invited and waiting.
+
 ## Feature gates
 
 `src/lib/feature-flags.ts`, read from the server environment at request time and passed to client components as props. `MEMBERSHIP_SALES_ENABLED` (off unless exactly `true`) controls whether memberships can be bought or renewed online: off means the join and payment pages show how to reach the office, tier listings show no prices or buy buttons, the dashboard shows no upgrade offers, renewal emails point at the office, and `POST /api/payments/membership` answers 403. Event tickets are unaffected. The e2e suite runs with it on so the join flow stays tested.

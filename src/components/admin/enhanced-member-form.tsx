@@ -17,7 +17,7 @@ import type { MembershipTier } from "@prisma/client"
  * "Add member" for staff recording a member they already have on their books
  * (office-billed, or paid at the office). No card is charged and nothing is
  * emailed: the account is created ready for an invitation, which staff send from
- * Members → Invitations when they choose.
+ * the member's record (or Account invitations) when they choose.
  */
 interface EnhancedMemberFormProps {
   isOpen: boolean
@@ -165,7 +165,7 @@ export function EnhancedMemberForm({ isOpen, onClose, onSuccess }: EnhancedMembe
 
         <p className="text-sm text-gray-600">
           For members who join or pay through the office. No email is sent and no card is charged. The member
-          sets up their sign-in from an invitation you send later from Members → Invitations.
+          sets up their sign-in from an invitation you send from their record.
         </p>
 
         {error && (
