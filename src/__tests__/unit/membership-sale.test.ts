@@ -18,12 +18,12 @@ describe('Holiday Membership Sale', () => {
     expect(MEMBERSHIP_TIERS.MIXER_MEMBER.priceCents).toBe(199000)
   })
 
-  it('ends at 8:00 pm Central on Saturday, December 5, 2026', () => {
-    expect(saleOfferFor('MEETING_MEMBER', new Date('2026-12-06T01:59:59Z'))).not.toBeNull() // 7:59:59 pm CST
-    expect(saleOfferFor('MEETING_MEMBER', new Date('2026-12-06T02:00:00Z'))).toBeNull() // 8:00:00 pm CST
-    expect(Object.keys(activeOffersBySlug(new Date('2026-12-07T00:00:00Z')))).toHaveLength(0)
-    expect(saleEndsText()).toMatch(/Saturday, December 5.*8\s?PM/)
-    expect(HOLIDAY_SALE.endsAt.toISOString()).toBe('2026-12-06T02:00:00.000Z')
+  it('runs through the end of Monday, January 4, 2027, Central', () => {
+    expect(saleOfferFor('MEETING_MEMBER', new Date('2027-01-05T05:59:59Z'))).not.toBeNull() // 11:59:59 pm CST
+    expect(saleOfferFor('MEETING_MEMBER', new Date('2027-01-05T06:00:00Z'))).toBeNull() // midnight CST
+    expect(Object.keys(activeOffersBySlug(new Date('2027-01-06T00:00:00Z')))).toHaveLength(0)
+    expect(saleEndsText()).toMatch(/^Monday, January 4 at 11:59\s?PM CST$/)
+    expect(HOLIDAY_SALE.endsAt.toISOString()).toBe('2027-01-05T06:00:00.000Z')
   })
 
   it('lists active offers by slug', () => {
